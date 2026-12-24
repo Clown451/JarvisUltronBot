@@ -63,8 +63,9 @@ app.post('/webhook', async (req, res) => {
             userPersona[from] = 'ultron';
             const prompt = text.slice('/ultron'.length).trim();
             if (!prompt) {
-              await sendWhatsAppMessage(
+              await sendWhatsAppImage(
                 from,
+                'https://example.com/ultron-dp.jpg',
                 'There are no strings on me. Ultron online. What do you want?'
               );
               continue;
