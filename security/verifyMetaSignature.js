@@ -1,6 +1,6 @@
-import crypto from "crypto";
+const crypto = require("crypto");
 
-export function verifyMetaSignature(rawBodyBuffer, signatureHeader, appSecret) {
+function verifyMetaSignature(rawBodyBuffer, signatureHeader, appSecret) {
   if (!Buffer.isBuffer(rawBodyBuffer) || !signatureHeader || !appSecret) {
     return false;
   }
@@ -13,3 +13,5 @@ export function verifyMetaSignature(rawBodyBuffer, signatureHeader, appSecret) {
   if (expected.length !== actual.length) return false;
   return crypto.timingSafeEqual(expected, actual);
 }
+
+module.exports = { verifyMetaSignature };
