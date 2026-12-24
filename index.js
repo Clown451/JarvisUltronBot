@@ -6,6 +6,7 @@ const {
   resetPersonaMemory,
   runScopedToolsForMessage,
   generateBotVoiceSafe,
+  generateBotImageSafe,
 } = require('./ai');
 const { verifyMetaSignature } = require('./security/verifyMetaSignature');
 const { createDedupeSet } = require('./security/dedupe');
@@ -106,9 +107,10 @@ app.post('/webhook', async (req, res) => {
             userPersona[from] = 'ultron';
             const prompt = text.slice('/ultron'.length).trim();
             if (!prompt) {
-              await sendWhatsAppImage(
+              await sendWhatsAppImageFromUrl(
                 from,
-                ULTRON_IMAGE_URL || 'https://example.com/ultron-dp.jpg',
+                ULTRON_IMAGE_URL ||
+                  'http://hcgart.com/cdn/shop/products/SamGilbey_gilbey_ultron_V2_COPY_042315.jpg?v=1571606933',
                 'There are no strings on me. Ultron online. What do you want?'
               );
               continue;
@@ -140,6 +142,41 @@ app.post('/webhook', async (req, res) => {
               from,
               `Memory cleared for ${activeMode.toUpperCase()}.`
             );
+            continue;
+          }
+
+          if (lower === '/image' || lower.startsWith('/image ')) {
+            const prompt = text.slice('/image'.length).trim();
+            if (!prompt) {
+              await sendWhatsAppMessage(
+                from,
+                'Usage: /image <prompt> (e.g., /image sleek red armor in rain)'
+              );
+              continue;
+            }
+
+            try {
+              const generated = await generateBotImageSafe(prompt);
+              const mediaId = await uploadWhatsAppMedia({
+                phoneNumberId: PHONE_NUMBER_ID,
+                token: WHATSAPP_TOKEN,
+                buffer: generated.buffer,
+                mimeType: generated.mimeType,
+                filename: generated.filename,
+              });
+              const mode = userPersona[from] || 'jarvis';
+              const caption =
+                mode === 'ultron'
+                  ? `[ULTRON] Rendered: ${prompt}`
+                  : `[J.A.R.V.I.S.] Rendered: ${prompt}`;
+              await sendWhatsAppImageById(from, mediaId, caption);
+            } catch (err) {
+              console.error('Image command failed:', err.message || err);
+              await sendWhatsAppMessage(
+                from,
+                `Image generation failed: ${err.message || 'unknown error'}`
+              );
+            }
             continue;
           }
 
@@ -218,6 +255,70 @@ async function sendWhatsAppMessage(to, bodyText) {
     );
   } catch (err) {
     console.error('Error sending message:', err.response?.data || err.message);
+  }
+}
+
+// Fetch an image online, upload it to WhatsApp Media API, and send by mediaId
+async function sendWhatsAppImageFromUrl(to, imageUrl, caption = '') {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+
+    const res = await fetch(imageUrl, { signal: controller.signal });
+    clearTimeout(timeout);
+
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || !contentType.startsWith('image/')) {
+      throw new Error(`Bad image response (${res.status}, ${contentType})`);
+    }
+
+    const buffer = Buffer.from(await res.arrayBuffer());
+    const ext = contentType.includes('png')
+      ? 'png'
+      : contentType.includes('webp')
+        ? 'webp'
+        : 'jpg';
+
+    const mediaId = await uploadWhatsAppMedia({
+      phoneNumberId: PHONE_NUMBER_ID,
+      token: WHATSAPP_TOKEN,
+      buffer,
+      mimeType: contentType.split(';')[0],
+      filename: `ultron.${ext}`,
+    });
+
+    await sendWhatsAppImageById(to, mediaId, caption);
+  } catch (err) {
+    console.error('Online image fetch/send failed:', err.message || err);
+    if (caption) {
+      await sendWhatsAppMessage(to, caption);
+    }
+  }
+}
+
+// Helper function to send an uploaded mediaId via Meta Cloud API
+async function sendWhatsAppImageById(to, mediaId, caption = '') {
+  try {
+    await axios.post(
+      `https://graph.facebook.com/${GRAPH_VERSION}/${PHONE_NUMBER_ID}/messages`,
+      {
+        messaging_product: 'whatsapp',
+        to,
+        type: 'image',
+        image: {
+          id: mediaId,
+          ...(caption ? { caption } : {}),
+        },
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${WHATSAPP_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+  } catch (err) {
+    console.error('Error sending image by mediaId:', err.response?.data || err.message);
   }
 }
 
