@@ -10,7 +10,7 @@ const SHORTENER_HOSTS = new Set([
   "rb.gy",
 ]);
 
-export async function checkLinkSafety(rawUrl) {
+async function checkLinkSafety(rawUrl) {
   if (typeof rawUrl !== "string" || !rawUrl.trim()) {
     return {
       url: rawUrl ?? "",
@@ -65,3 +65,5 @@ export async function checkLinkSafety(rawUrl) {
     reasons,
   };
 }
+
+module.exports = { checkLinkSafety };
