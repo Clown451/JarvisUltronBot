@@ -6,7 +6,7 @@ function assertConfig({ phoneNumberId, token }) {
   }
 }
 
-export async function uploadWhatsAppMedia({
+async function uploadWhatsAppMedia({
   phoneNumberId,
   token,
   buffer,
@@ -36,12 +36,14 @@ export async function uploadWhatsAppMedia({
 
   const data = await res.json();
   if (!data?.id) {
-    throw new Error("WhatsApp media upload succeeded without returning a media id.");
+    throw new Error(
+      "WhatsApp media upload succeeded without returning a media id."
+    );
   }
   return data.id;
 }
 
-export async function sendWhatsAppText({ phoneNumberId, token, to, body }) {
+async function sendWhatsAppText({ phoneNumberId, token, to, body }) {
   assertConfig({ phoneNumberId, token });
   const url = `https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId}/messages`;
   const res = await fetch(url, {
@@ -66,7 +68,7 @@ export async function sendWhatsAppText({ phoneNumberId, token, to, body }) {
   return res.json();
 }
 
-export async function sendWhatsAppImage({
+async function sendWhatsAppImage({
   phoneNumberId,
   token,
   to,
@@ -100,7 +102,7 @@ export async function sendWhatsAppImage({
   return res.json();
 }
 
-export async function sendWhatsAppAudio({ phoneNumberId, token, to, mediaId }) {
+async function sendWhatsAppAudio({ phoneNumberId, token, to, mediaId }) {
   assertConfig({ phoneNumberId, token });
   const url = `https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId}/messages`;
   const res = await fetch(url, {
@@ -124,3 +126,10 @@ export async function sendWhatsAppAudio({ phoneNumberId, token, to, mediaId }) {
   }
   return res.json();
 }
+
+module.exports = {
+  uploadWhatsAppMedia,
+  sendWhatsAppText,
+  sendWhatsAppImage,
+  sendWhatsAppAudio,
+};
