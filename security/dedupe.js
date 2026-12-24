@@ -1,4 +1,4 @@
-export function createDedupeSet(ttlMs = 10 * 60 * 1000) {
+function createDedupeSet(ttlMs = 10 * 60 * 1000) {
   const seen = new Map();
 
   function prune(now) {
@@ -28,3 +28,5 @@ export function createDedupeSet(ttlMs = 10 * 60 * 1000) {
     },
   };
 }
+
+module.exports = { createDedupeSet };
