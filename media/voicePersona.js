@@ -12,11 +12,13 @@ const VOICE_PROFILES = {
     model: DEFAULT_TTS_MODEL,
     direction:
       "Calm, composed, articulate assistant cadence. Crisp enunciation, measured pacing, polite and understated.",
+    voiceName: "Puck",
   },
   ultron: {
     model: DEFAULT_TTS_MODEL,
     direction:
       "Cold, deliberate, slightly detached cadence. Longer pauses, low-energy inflection, authoritative and dry.",
+    voiceName: "Fenrir",
   },
 };
 
@@ -50,6 +52,16 @@ async function synthesizePersonaSpeech(text, persona = "jarvis") {
 
   const response = await ai.models.generateContent({
     model: profile.model,
+    config: {
+      responseModalities: ["AUDIO"],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: {
+            voiceName: profile.voiceName,
+          },
+        },
+      },
+    },
     contents: [
       {
         role: "user",
