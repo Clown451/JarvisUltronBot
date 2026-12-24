@@ -1,4 +1,4 @@
-export async function getDailyBriefing({ timeZone = "Africa/Lagos" } = {}) {
+async function getDailyBriefing({ timeZone = "Africa/Lagos" } = {}) {
   const now = new Date();
   const formattedDate = new Intl.DateTimeFormat("en-CA", {
     timeZone,
@@ -17,3 +17,5 @@ export async function getDailyBriefing({ timeZone = "Africa/Lagos" } = {}) {
     ],
   };
 }
+
+module.exports = { getDailyBriefing };
