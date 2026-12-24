@@ -1,8 +1,8 @@
-import { GoogleGenAI } from "@google/genai";
+const { GoogleGenAI } = require("@google/genai");
 
-const ai = new GoogleGenAI({});
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-export const VOICE_PROFILES = {
+const VOICE_PROFILES = {
   jarvis: {
     model: process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts",
     direction:
@@ -15,9 +15,11 @@ export const VOICE_PROFILES = {
   },
 };
 
-export function normalizePersona(persona) {
+function normalizePersona(persona) {
   const key = String(persona || "jarvis").toLowerCase().trim();
-  return Object.prototype.hasOwnProperty.call(VOICE_PROFILES, key) ? key : "jarvis";
+  return Object.prototype.hasOwnProperty.call(VOICE_PROFILES, key)
+    ? key
+    : "jarvis";
 }
 
 function extractInlineAudio(response) {
@@ -35,7 +37,7 @@ function extractInlineAudio(response) {
   return null;
 }
 
-export async function synthesizePersonaSpeech(text, persona = "jarvis") {
+async function synthesizePersonaSpeech(text, persona = "jarvis") {
   const normalized = normalizePersona(persona);
   const profile = VOICE_PROFILES[normalized];
   const cleanedText = String(text || "").trim();
@@ -73,3 +75,9 @@ export async function synthesizePersonaSpeech(text, persona = "jarvis") {
     rawResponse: response,
   };
 }
+
+module.exports = {
+  VOICE_PROFILES,
+  normalizePersona,
+  synthesizePersonaSpeech,
+};
