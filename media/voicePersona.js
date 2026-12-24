@@ -1,15 +1,20 @@
 const { GoogleGenAI } = require("@google/genai");
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const DEFAULT_TTS_MODEL = process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts";
+
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  apiVersion: "v1beta",
+});
 
 const VOICE_PROFILES = {
   jarvis: {
-    model: process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts",
+    model: DEFAULT_TTS_MODEL,
     direction:
       "Calm, composed, articulate assistant cadence. Crisp enunciation, measured pacing, polite and understated.",
   },
   ultron: {
-    model: process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts",
+    model: DEFAULT_TTS_MODEL,
     direction:
       "Cold, deliberate, slightly detached cadence. Longer pauses, low-energy inflection, authoritative and dry.",
   },
@@ -17,9 +22,7 @@ const VOICE_PROFILES = {
 
 function normalizePersona(persona) {
   const key = String(persona || "jarvis").toLowerCase().trim();
-  return Object.prototype.hasOwnProperty.call(VOICE_PROFILES, key)
-    ? key
-    : "jarvis";
+  return Object.prototype.hasOwnProperty.call(VOICE_PROFILES, key) ? key : "jarvis";
 }
 
 function extractInlineAudio(response) {
@@ -41,7 +44,6 @@ async function synthesizePersonaSpeech(text, persona = "jarvis") {
   const normalized = normalizePersona(persona);
   const profile = VOICE_PROFILES[normalized];
   const cleanedText = String(text || "").trim();
-
   if (!cleanedText) {
     throw new Error("Cannot synthesize speech from empty text.");
   }
@@ -65,7 +67,6 @@ async function synthesizePersonaSpeech(text, persona = "jarvis") {
   });
 
   const audio = extractInlineAudio(response);
-
   return {
     persona: normalized,
     model: profile.model,
