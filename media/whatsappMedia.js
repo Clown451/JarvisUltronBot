@@ -1,3 +1,5 @@
+const lamejs = require("lamejs");
+
 const GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION || "v27.0";
 
 function assertConfig({ phoneNumberId, token }) {
@@ -12,26 +14,33 @@ function parseSampleRate(mimeType = "", fallback = 24000) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function pcmToWavBuffer(pcmBuffer, sampleRate = 24000, channels = 1, bitDepth = 16) {
-  const byteRate = (sampleRate * channels * bitDepth) / 8;
-  const blockAlign = (channels * bitDepth) / 8;
-  const header = Buffer.alloc(44);
+function pcmToMp3Buffer(pcmBuffer, sampleRate = 24000, channels = 1, kbps = 64) {
+  const samples = new Int16Array(
+    pcmBuffer.buffer,
+    pcmBuffer.byteOffset,
+    Math.floor(pcmBuffer.byteLength / 2)
+  );
+  const encoder = new lamejs.Mp3Encoder(channels, sampleRate, kbps);
+  const blockSize = 1152;
+  const chunks = [];
 
-  header.write("RIFF", 0);
-  header.writeUInt32LE(36 + pcmBuffer.length, 4);
-  header.write("WAVE", 8);
-  header.write("fmt ", 12);
-  header.writeUInt32LE(16, 16); // PCM chunk size
-  header.writeUInt16LE(1, 20); // Linear PCM format
-  header.writeUInt16LE(channels, 22);
-  header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(byteRate, 28);
-  header.writeUInt16LE(blockAlign, 32);
-  header.writeUInt16LE(bitDepth, 34);
-  header.write("data", 36);
-  header.writeUInt32LE(pcmBuffer.length, 40);
+  for (let i = 0; i < samples.length; i += blockSize) {
+    const chunk = samples.subarray(i, i + blockSize);
+    const mp3buf =
+      channels === 1
+        ? encoder.encodeBuffer(chunk)
+        : encoder.encodeBuffer(chunk, chunk);
+    if (mp3buf.length > 0) {
+      chunks.push(Buffer.from(mp3buf));
+    }
+  }
 
-  return Buffer.concat([header, pcmBuffer]);
+  const endBuf = encoder.flush();
+  if (endBuf.length > 0) {
+    chunks.push(Buffer.from(endBuf));
+  }
+
+  return Buffer.concat(chunks);
 }
 
 function normalizeAudioForWhatsApp(buffer, mimeType = "", filename = "media.bin") {
@@ -42,12 +51,12 @@ function normalizeAudioForWhatsApp(buffer, mimeType = "", filename = "media.bin"
   }
 
   const sampleRate = parseSampleRate(lower, 24000);
-  const wavBuffer = pcmToWavBuffer(buffer, sampleRate, 1, 16);
+  const mp3Buffer = pcmToMp3Buffer(buffer, sampleRate, 1, 64);
   const baseName = filename.replace(/\.[^.]+$/, "") || "voice";
   return {
-    buffer: wavBuffer,
-    mimeType: "audio/wav",
-    filename: `${baseName}.wav`,
+    buffer: mp3Buffer,
+    mimeType: "audio/mpeg",
+    filename: `${baseName}.mp3`,
   };
 }
 
