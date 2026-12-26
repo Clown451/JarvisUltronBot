@@ -1,4 +1,4 @@
-const lamejs = require("lamejs");
+const lamejs = require("@breezystack/lamejs");
 
 const GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION || "v27.0";
 
