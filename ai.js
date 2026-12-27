@@ -36,6 +36,20 @@ function buildSystemInstruction(persona, { toolsEnabled = false } = {}) {
 // Map key: `${userPhone}:${persona}:${mode}` -> chat session
 const sessions = new Map();
 
+// Pending CONFIRM-gated tool calls keyed by userPhone
+const pendingConfirmations = new Map();
+const CONFIRM_TTL_MS = 2 * 60 * 1000; // 2 minutes
+
+function getPendingConfirmation(userPhone) {
+  const pending = pendingConfirmations.get(userPhone);
+  if (!pending) return null;
+  if (Date.now() > pending.expiresAt) {
+    pendingConfirmations.delete(userPhone);
+    return null;
+  }
+  return pending;
+}
+
 function getChat(userPhone, persona, { toolsEnabled = false } = {}) {
   const safePersona = PERSONAS[persona] ? persona : "jarvis";
   const key = `${userPhone}:${safePersona}:${toolsEnabled ? "tools" : "plain"}`;
@@ -76,6 +90,15 @@ async function generatePersonaReply(
         confirmed,
       });
 
+      if (toolOutcome.status === "needs_confirmation") {
+        pendingConfirmations.set(userPhone, {
+          persona: safePersona,
+          name: call.name,
+          args: call.args,
+          expiresAt: Date.now() + CONFIRM_TTL_MS,
+        });
+      }
+
       const finalResponse = await chat.sendMessage({
         message: [
           {
@@ -96,6 +119,50 @@ async function generatePersonaReply(
     console.error("Gemini reply error:", err?.status || err?.message || err);
     throw err;
   }
+}
+
+async function resolvePendingConfirmation(userPhone, approve = false) {
+  const pending = getPendingConfirmation(userPhone);
+  if (!pending) {
+    return { handled: false };
+  }
+
+  pendingConfirmations.delete(userPhone);
+
+  if (!approve) {
+    return {
+      handled: true,
+      persona: pending.persona,
+      reply: `Understood. Cancelled '${pending.name}'.`,
+    };
+  }
+
+  const toolOutcome = await runToolCall({
+    persona: pending.persona,
+    name: pending.name,
+    args: pending.args,
+    confirmed: true,
+  });
+
+  const chat = getChat(userPhone, pending.persona, { toolsEnabled: true });
+  const finalResponse = await chat.sendMessage({
+    message: [
+      {
+        functionResponse: {
+          name: pending.name,
+          response: toolOutcome,
+        },
+      },
+    ],
+  });
+
+  return {
+    handled: true,
+    persona: pending.persona,
+    reply:
+      finalResponse.text?.trim() ||
+      `Executed '${pending.name}': ${JSON.stringify(toolOutcome.result ?? toolOutcome)}`,
+  };
 }
 
 function resetPersonaMemory(userPhone, persona) {
@@ -144,6 +211,7 @@ async function generateBotVoiceSafe(text, persona = "jarvis") {
 
 module.exports = {
   generatePersonaReply,
+  resolvePendingConfirmation,
   resetPersonaMemory,
   buildSystemInstruction,
   extractUrlsFromText,
