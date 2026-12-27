@@ -6,6 +6,7 @@ const {
   synthesizePersonaSpeech,
 } = require("./media/voicePersona.js");
 const { generateImageBuffer } = require("./media/imageGen.js");
+const { functionDeclarations, runToolCall } = require("./tools/agentTools");
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
@@ -32,18 +33,22 @@ function buildSystemInstruction(persona, { toolsEnabled = false } = {}) {
   return `${UNTRUSTED_DATA_PREAMBLE}\n\n${base}`;
 }
 
-// Map key: `${userPhone}:${persona}` -> chat session
+// Map key: `${userPhone}:${persona}:${mode}` -> chat session
 const sessions = new Map();
 
 function getChat(userPhone, persona, { toolsEnabled = false } = {}) {
   const safePersona = PERSONAS[persona] ? persona : "jarvis";
   const key = `${userPhone}:${safePersona}:${toolsEnabled ? "tools" : "plain"}`;
   if (!sessions.has(key)) {
+    const config = {
+      systemInstruction: buildSystemInstruction(safePersona, { toolsEnabled }),
+    };
+    if (toolsEnabled) {
+      config.tools = [{ functionDeclarations }];
+    }
     const chat = ai.chats.create({
       model: MODEL,
-      config: {
-        systemInstruction: buildSystemInstruction(safePersona, { toolsEnabled }),
-      },
+      config,
     });
     sessions.set(key, chat);
   }
@@ -54,13 +59,36 @@ async function generatePersonaReply(
   userPhone,
   persona,
   promptText,
-  { toolsEnabled = false } = {}
+  { toolsEnabled = false, confirmed = false } = {}
 ) {
   const safePersona = PERSONAS[persona] ? persona : "jarvis";
   const key = `${userPhone}:${safePersona}:${toolsEnabled ? "tools" : "plain"}`;
   try {
     const chat = getChat(userPhone, safePersona, { toolsEnabled });
     const response = await chat.sendMessage({ message: promptText });
+
+    const call = response.functionCalls?.[0];
+    if (call) {
+      const toolOutcome = await runToolCall({
+        persona: safePersona,
+        name: call.name,
+        args: call.args,
+        confirmed,
+      });
+
+      const finalResponse = await chat.sendMessage({
+        message: [
+          {
+            functionResponse: {
+              name: call.name,
+              response: toolOutcome,
+            },
+          },
+        ],
+      });
+      return finalResponse.text?.trim() || "No response generated.";
+    }
+
     return response.text?.trim() || "No response generated.";
   } catch (err) {
     // Drop a potentially broken session so the next message starts fresh
@@ -86,7 +114,6 @@ async function runScopedToolsForMessage(
   { enableLinkCheck = true, enableBriefing = false, timeZone } = {}
 ) {
   const results = {};
-
   if (enableLinkCheck) {
     const urls = extractUrlsFromText(text);
     if (urls.length > 0) {
@@ -95,11 +122,9 @@ async function runScopedToolsForMessage(
       );
     }
   }
-
   if (enableBriefing) {
     results.briefing = await getDailyBriefing({ timeZone });
   }
-
   return results;
 }
 
