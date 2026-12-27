@@ -1,4 +1,5 @@
-const lamejs = require("@breezystack/lamejs");
+const lamejsPkg = require("@breezystack/lamejs");
+const Mp3Encoder = lamejsPkg.Mp3Encoder || lamejsPkg.default?.Mp3Encoder;
 
 const GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION || "v27.0";
 
@@ -20,7 +21,7 @@ function pcmToMp3Buffer(pcmBuffer, sampleRate = 24000, channels = 1, kbps = 64) 
     pcmBuffer.byteOffset,
     Math.floor(pcmBuffer.byteLength / 2)
   );
-  const encoder = new lamejs.Mp3Encoder(channels, sampleRate, kbps);
+  const encoder = new Mp3Encoder(channels, sampleRate, kbps);
   const blockSize = 1152;
   const chunks = [];
 
